@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>手机边缘光效模拟系统 (MOBA版)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Share+Tech+Mono&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a1a1a;
+            color: #ffffff;
+            overflow: hidden;
+            /* 防止滚动 */
+        }
+
+        /* 手机模型样式 - 横屏调整 */
+        .phone-frame {
+            width: 800px;
+            height: 375px;
+            border-radius: 40px;
+            background: #000;
+            box-shadow:
+                0 0 0 4px #333,
+                0 0 0 8px #1a1a1a,
+                20px 20px 50px rgba(0, 0, 0, 0.5),
+                -10px -10px 30px rgba(255, 255, 255, 0.05);
+            position: relative;
+            overflow: hidden;
+            border: 8px solid #111;
+            /* 边框占据空间 */
+            z-index: 10;
+        }
+
+        /* 左侧刘海 */
+        .notch {
+            position: absolute;
+            top: 50%;
+            left: 0;
+            transform: translateY(-50%);
+            width: 30px;
+            height: 120px;
+            background: #111;
+            border-top-right-radius: 16px;
+            border-bottom-right-radius: 16px;
+            z-index: 50;
+        }
+
+        .screen {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            background: #0f172a;
+            border-radius: 32px;
+            overflow: hidden;
+        }
+
+        /* MOBA 游戏背景层 */
+        .moba-game-bg {
+            position: absolute;
+            inset: 0;
+            /* 默认背景：深色径向渐变，模拟迷雾 */
+            background: radial-gradient(circle at 50% 50%, #2d3748 0%, #0f172a 100%);
+            /* 关键修复：强制宽高 100% 拉伸填充，解决留白问题 */
+            background-size: 100% 100%;
+            background-position: center;
+            background-repeat: no-repeat;
+            z-index: 1;
+            transition: background-image 0.5s ease;
+        }
+
+        /* 地图纹理装饰 */
+        .map-texture {
+            position: absolute;
+            inset: 0;
+            background-image:
+                radial-gradient(circle at 20% 80%, #1f2937 0%, transparent 40%),
+                radial-gradient(circle at 80% 20%, #1f2937 0%, transparent 40%);
+            opacity: 0.6;
+            pointer-events: none;
+        }
+
+        /* 河道线条 */
+        .river {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, transparent 45%, #0ea5e9 50%, transparent 55%);
+            opacity: 0.1;
+        }
+
+        /* 特效 Canvas */
+        #effect-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        /* 内置控制面板 - 左侧悬浮 */
+        .in-game-panel {
+            position: absolute;
+            top: 20px;
+            left: 40px;
+            /* 避开左侧刘海 */
+            bottom: 20px;
+            width: 250px;
+            background: rgba(18, 25, 38, 0.9);
+            /* 深色半透明背景 */
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            z-index: 40;
+            /* 高于特效 */
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            color: #e2e8f0;
+            box-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+        }
+
+        .in-game-panel::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        .in-game-panel::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 2px;
+        }
+
+        input[type="range"] {
+            accent-color: #eab308;
+            /* 金色滑块 */
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 2px;
+        }
+
+        /* 新的特效选择按钮样式 */
+        .effect-selector-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            transition: all 0.2s;
+            opacity: 0.6;
+        }
+
+        .effect-selector-btn:hover {
+            opacity: 0.9;
+        }
+
+        .effect-selector-btn.active {
+            opacity: 1;
+        }
+
+        .effect-preview-box {
+            width: 42px;
+            height: 42px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .effect-selector-btn.active .effect-preview-box {
+            border-color: #fbbf24;
+            /* yellow-400 */
+            background: rgba(251, 191, 36, 0.1);
+            box-shadow: 0 0 10px rgba(251, 191, 36, 0.3);
+            transform: translateY(-2px);
+        }
+
+        .effect-name {
+            font-size: 10px;
+            color: #94a3b8;
+            transition: color 0.2s;
+        }
+
+        .effect-selector-btn.active .effect-name {
+            color: #fbbf24;
+            font-weight: bold;
+        }
+
+        .preset-btn {
+            height: 24px;
+            border-radius: 4px;
+            border: 2px solid transparent;
+            transition: all 0.2s;
+        }
+
+        .preset-btn:hover {
+            transform: scale(1.1);
+        }
+
+        .preset-btn.active {
+            border-color: white;
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.3);
+        }
+
+        /* MOBA UI 元素 */
+        .moba-ui {
+            font-family: 'Share Tech Mono', monospace;
+            pointer-events: none;
+            position: absolute;
+            inset: 0;
+            z-index: 5;
+        }
+
+        .skill-btn {
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.2), rgba(0, 0, 0, 0.5));
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: white;
+            text-shadow: 0 2px 4px black;
+        }
+
+        /* 技能冷却遮罩模拟 */
+        .skill-btn::after {
+            content: '';
+            position: absolute;
+            inset: 2px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.3);
+        }
+
+        .hero-hp {
+            width: 80px;
+            height: 6px;
+            background: #333;
+            border: 1px solid black;
+            position: absolute;
+            top: -15px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        .hero-hp-bar {
+            width: 85%;
+            height: 100%;
+            background: #22c55e;
+        }
+    </style>
+</head>
+
+<body class="flex items-center justify-center h-screen w-screen bg-neutral-900">
+
+    <!-- 手机展示区 (横屏) -->
+    <div class="relative">
+        <div class="phone-frame">
+            <div class="notch"></div> <!-- 左侧刘海 -->
+            <div class="screen">
+
+                <!-- MOBA 游戏背景 -->
+                <div class="moba-game-bg">
+                    <div class="map-texture"></div>
+                    <div class="river"></div>
+
+                    <!-- 英雄本体 -->
+                    <div
+                        class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-12 h-12 bg-blue-600 rounded-full border-4 border-blue-400 shadow-lg shadow-blue-500/50 z-10 flex items-center justify-center">
+                        <div class="hero-hp">
+                            <div class="hero-hp-bar"></div>
+                        </div>
+                        <span class="text-xs font-bold">HERO</span>
+                    </div>
+
+                    <!-- 友方小兵 -->
+                    <div class="absolute top-[45%] left-[40%] w-4 h-4 bg-blue-400 rounded-full opacity-70"></div>
+                    <div class="absolute top-[55%] left-[42%] w-4 h-4 bg-blue-400 rounded-full opacity-70"></div>
+
+                    <!-- 敌方英雄 -->
+                    <div
+                        class="absolute top-[30%] left-[65%] w-10 h-10 bg-red-600 rounded-full border-2 border-red-400 z-10 opacity-80 flex items-center justify-center">
+                        <div class="hero-hp">
+                            <div class="hero-hp-bar bg-red-500" style="width: 40%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MOBA UI 层 -->
+                <div class="moba-ui px-8 py-4 flex flex-col justify-between h-full">
+                    <!-- 顶部栏 -->
+                    <div class="flex justify-between items-start w-full">
+                        <!-- 小地图 -->
+                        <div class="w-32 h-32 border-2 border-gray-600 bg-gray-900/80 ml-8 relative overflow-hidden">
+                            <div
+                                class="absolute inset-0 opacity-30 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PHBhdGggZD0iTTAgMTBMMTAgME0wIDBMMTAgMTAiIHN0cm9rZT0iIzQ0NCIgc3Ryb2tlLXdpZHRoPSIxIi8+PC9zdmc+')]">
+                            </div>
+                            <div
+                                class="absolute top-1/2 left-1/2 w-2 h-2 bg-green-500 rounded-full transform -translate-x-1/2 -translate-y-1/2 shadow-[0_0_10px_lime]">
+                            </div>
+                            <div class="absolute top-1/3 right-1/3 w-2 h-2 bg-red-500 rounded-full"></div>
+                        </div>
+
+                        <!-- 战绩与时间 -->
+                        <div class="flex flex-col items-center mt-[-10px]">
+                            <div class="bg-black/60 px-4 py-1 rounded-b-lg flex gap-4 text-sm border border-gray-700">
+                                <span class="text-green-400 font-bold">12</span>
+                                <span class="text-gray-400">VS</span>
+                                <span class="text-red-400 font-bold">8</span>
+                            </div>
+                            <div class="text-white font-bold text-lg mt-1">14:32</div>
+                        </div>
+
+                        <!-- 顶部右侧按钮 -->
+                        <div class="flex gap-3 text-xs text-gray-400">
+                            <div class="flex flex-col items-center">
+                                <span class="text-green-400">46ms</span>
+                                <div class="w-4 h-4 border border-gray-500 rounded flex items-center justify-center">⚙️
+                                </div>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <span>FPS 60</span>
+                                <div class="w-4 h-4 border border-gray-500 rounded flex items-center justify-center">📶
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 底部栏 -->
+                    <div class="flex justify-between items-end w-full">
+                        <!-- 移动轮盘区域 (空置，示意) -->
+                        <div
+                            class="w-32 h-32 rounded-full border border-white/10 ml-8 flex items-center justify-center">
+                            <div class="w-12 h-12 bg-white/20 rounded-full shadow-inner"></div>
+                        </div>
+
+                        <!-- 底部功能键 -->
+                        <div class="flex gap-4 mb-2">
+                            <div
+                                class="w-10 h-10 rounded-full bg-blue-900/80 border border-blue-500 flex items-center justify-center text-[10px]">
+                                回程</div>
+                            <div
+                                class="w-10 h-10 rounded-full bg-green-900/80 border border-green-500 flex items-center justify-center text-[10px]">
+                                恢复</div>
+                        </div>
+
+                        <!-- 技能区 -->
+                        <div class="relative w-48 h-48">
+                            <!-- 普攻 -->
+                            <div
+                                class="absolute bottom-4 right-4 w-20 h-20 skill-btn bg-red-900/80 border-red-400 text-xl z-20">
+                                ⚔️</div>
+                            <!-- 技能1 -->
+                            <div
+                                class="absolute bottom-4 right-28 w-14 h-14 skill-btn bg-blue-900/80 border-blue-400 text-sm">
+                                1</div>
+                            <!-- 技能2 -->
+                            <div
+                                class="absolute bottom-24 right-20 w-14 h-14 skill-btn bg-blue-900/80 border-blue-400 text-sm">
+                                2</div>
+                            <!-- 技能3 -->
+                            <div
+                                class="absolute bottom-28 right-4 w-14 h-14 skill-btn bg-blue-900/80 border-blue-400 text-sm">
+                                3</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 特效渲染层 -->
+                <canvas id="effect-canvas" width="784" height="359"></canvas>
+
+                <!-- 屏幕内控制面板 -->
+                <div class="in-game-panel">
+                    <h2
+                        class="text-sm font-bold mb-4 text-yellow-500 flex items-center gap-2 border-b border-white/10 pb-2 tracking-wider">
+                        <span class="w-2 h-2 bg-yellow-500 rotate-45"></span>
+                        边缘光效设置
+                    </h2>
+
+
+
+                    <!-- 样式选择 (新布局) -->
+                    <div class="mb-5">
+                        <label class="block text-[10px] text-gray-400 mb-2">特效样式</label>
+                        <div class="grid grid-cols-3 gap-3">
+                            <!-- 粒子 -->
+                            <button onclick="setEffectType('particle')" id="btn-particle" class="effect-selector-btn">
+                                <div class="effect-preview-box">
+                                    <div class="absolute w-1 h-1 bg-white/70 rounded-full top-2 left-2"></div>
+                                    <div class="absolute w-1.5 h-1.5 bg-white/50 rounded-full bottom-3 right-3"></div>
+                                    <div class="absolute w-0.5 h-0.5 bg-white/90 rounded-full top-3 right-4"></div>
+                                </div>
+                                <span class="effect-name">粒子</span>
+                            </button>
+                            <!-- 流光 -->
+                            <button onclick="setEffectType('fire')" id="btn-fire" class="effect-selector-btn">
+                                <div class="effect-preview-box">
+                                    <div
+                                        class="w-full h-full bg-gradient-to-tr from-transparent via-white/20 to-transparent blur-sm">
+                                    </div>
+                                </div>
+                                <span class="effect-name">流光</span>
+                            </button>
+                            <!-- 像素 -->
+                            <button onclick="setEffectType('pixel')" id="btn-pixel" class="effect-selector-btn">
+                                <div class="effect-preview-box">
+                                    <div class="w-6 h-6 border-2 border-dashed border-white/60"></div>
+                                </div>
+                                <span class="effect-name">像素</span>
+                            </button>
+                            <!-- 游龙 -->
+                            <button onclick="setEffectType('snake')" id="btn-snake" class="effect-selector-btn">
+                                <div class="effect-preview-box">
+                                    <div class="w-6 h-6 border-t-2 border-r-2 border-white/80 rounded-tr-lg"></div>
+                                </div>
+                                <span class="effect-name">游龙</span>
+                            </button>
+                            <!-- 闪电 -->
+                            <button onclick="setEffectType('lightning')" id="btn-lightning" class="effect-selector-btn">
+                                <div class="effect-preview-box">
+                                    <svg class="w-5 h-5 text-white/80" fill="none" viewBox="0 0 24 24"
+                                        stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M13 10V3L4 14h7v7l9-11h-7z" />
+                                    </svg>
+                                </div>
+                                <span class="effect-name">闪电</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 颜色预设 -->
+                    <div class="mb-4">
+                        <label class="block text-[10px] text-gray-400 mb-1.5">颜色预设</label>
+                        <div class="grid grid-cols-4 gap-2">
+                            <button onclick="setPreset('cyber')"
+                                class="preset-btn active bg-gradient-to-br from-purple-500 to-cyan-400"
+                                id="preset-cyber" title="赛博"></button>
+                            <button onclick="setPreset('magma')"
+                                class="preset-btn bg-gradient-to-br from-red-600 to-yellow-400" id="preset-magma"
+                                title="熔岩"></button>
+                            <button onclick="setPreset('aurora')"
+                                class="preset-btn bg-gradient-to-br from-green-400 to-teal-600" id="preset-aurora"
+                                title="极光"></button>
+                            <button onclick="setPreset('gold')"
+                                class="preset-btn bg-gradient-to-br from-yellow-500 to-white" id="preset-gold"
+                                title="黄金"></button>
+                        </div>
+                    </div>
+
+                    <!-- 参数滑块 -->
+                    <div class="space-y-3 mb-4">
+                        <div>
+                            <div class="flex justify-between text-[10px] mb-1">
+                                <span class="text-gray-400">透明度</span>
+                                <span id="val-opacity" class="text-yellow-500">100%</span>
+                            </div>
+                            <input type="range" id="config-opacity" min="0.1" max="1.0" step="0.1" value="1.0"
+                                class="w-full cursor-pointer">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-[10px] mb-1">
+                                <span class="text-gray-400">持续时间</span>
+                                <span id="val-duration" class="text-yellow-500">2.0s</span>
+                            </div>
+                            <input type="range" id="config-duration" min="0.5" max="5.0" step="0.5" value="2.0"
+                                class="w-full cursor-pointer">
+                        </div>
+                    </div>
+
+                    <!-- 触发按钮 -->
+                    <button onclick="triggerEffect()"
+                        class="mt-auto w-full py-2 bg-gradient-to-r from-yellow-600 to-orange-600 rounded-lg text-xs font-bold shadow hover:brightness-110 active:scale-95 transition text-white tracking-widest border border-yellow-400/30">
+                        重播特效
+                    </button>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 全局状态 ---
+        const state = {
+            currentType: 'particle',
+            colors: ['#a855f7', '#06b6d4'],
+            opacity: 1.0,
+            duration: 2000,
+            isAnimating: false,
+            startTime: 0
+        };
+
+        const canvas = document.getElementById('effect-canvas');
+        const ctx = canvas.getContext('2d');
+        const width = canvas.width;
+        const height = canvas.height;
+
+        let borderPoints = [];
+
+        const presets = {
+            cyber: ['#a855f7', '#06b6d4'],
+            magma: ['#dc2626', '#facc15'],
+            aurora: ['#4ade80', '#0d9488'],
+            gold: ['#eab308', '#ffffff']
+        };
+
+
+        const radius = 24; // 边框圆角半径
+
+
+        // --- 辅助函数：生成圆角矩形路径 (Path2D) ---
+        function getBorderPath() {
+            const path = new Path2D();
+            path.roundRect(4, 4, width - 8, height - 8, radius);
+            return path;
+        }
+
+        // --- 辅助函数：计算圆角矩形实际周长 ---
+        function getAccuratePerimeter() {
+            const rectW = width - 8;
+            const rectH = height - 8;
+            const straightParts = 2 * (rectW - 2 * radius) + 2 * (rectH - 2 * radius);
+            const cornerParts = 2 * Math.PI * radius;
+            return straightParts + cornerParts;
+        }
+
+        // --- 辅助函数：生成圆角矩形上的点 ---
+        function generateRoundedRectPoints(step) {
+            const points = [];
+            const rectW = width - 8;
+            const rectH = height - 8;
+            const startX = 4;
+            const startY = 4;
+
+            for (let x = startX + radius; x <= startX + rectW - radius; x += step) {
+                points.push({ x: x, y: startY });
+            }
+
+            const trCx = startX + rectW - radius;
+            const trCy = startY + radius;
+            const arcLen = 0.5 * Math.PI * radius;
+            const arcSteps = Math.ceil(arcLen / step);
+            for (let i = 0; i < arcSteps; i++) {
+                const angle = -Math.PI / 2 + (i / arcSteps) * (Math.PI / 2);
+                points.push({
+                    x: trCx + Math.cos(angle) * radius,
+                    y: trCy + Math.sin(angle) * radius
+                });
+            }
+
+            for (let y = startY + radius; y <= startY + rectH - radius; y += step) {
+                points.push({ x: startX + rectW, y: y });
+            }
+
+            const brCx = startX + rectW - radius;
+            const brCy = startY + rectH - radius;
+            for (let i = 0; i < arcSteps; i++) {
+                const angle = 0 + (i / arcSteps) * (Math.PI / 2);
+                points.push({
+                    x: brCx + Math.cos(angle) * radius,
+                    y: brCy + Math.sin(angle) * radius
+                });
+            }
+
+            for (let x = startX + rectW - radius; x >= startX + radius; x -= step) {
+                points.push({ x: x, y: startY + rectH });
+            }
+
+            const blCx = startX + radius;
+            const blCy = startY + rectH - radius;
+            for (let i = 0; i < arcSteps; i++) {
+                const angle = Math.PI / 2 + (i / arcSteps) * (Math.PI / 2);
+                points.push({
+                    x: blCx + Math.cos(angle) * radius,
+                    y: blCy + Math.sin(angle) * radius
+                });
+            }
+
+            for (let y = startY + rectH - radius; y >= startY + radius; y -= step) {
+                points.push({ x: startX, y: y });
+            }
+
+            const tlCx = startX + radius;
+            const tlCy = startY + radius;
+            for (let i = 0; i < arcSteps; i++) {
+                const angle = Math.PI + (i / arcSteps) * (Math.PI / 2);
+                points.push({
+                    x: tlCx + Math.cos(angle) * radius,
+                    y: tlCy + Math.sin(angle) * radius
+                });
+            }
+
+            return points;
+        }
+
+
+        // --- 初始化逻辑 ---
+        function initBorderPoints(type) {
+            borderPoints = [];
+
+            if (type === 'snake' || type === 'lightning') return;
+
+            // 粒子模式配置
+            if (type === 'particle') {
+                const rawPoints = generateRoundedRectPoints(4);
+                const count = 300;
+
+                for (let i = 0; i < count; i++) {
+                    const randomIdx = Math.floor(Math.random() * rawPoints.length);
+                    const pt = rawPoints[randomIdx];
+                    const scatter = 6;
+                    const offsetX = (Math.random() - 0.5) * scatter;
+                    const offsetY = (Math.random() - 0.5) * scatter;
+
+                    borderPoints.push({
+                        x: pt.x + offsetX,
+                        y: pt.y + offsetY,
+                        size: Math.random() * 2 + 0.5,
+                        baseAlpha: Math.random() * 0.6 + 0.4,
+                        flickerSpeed: Math.random() * 0.2 + 0.1,
+                        phase: Math.random() * Math.PI * 2
+                    });
+                }
+                return;
+            }
+
+            // 流光模式配置
+            if (type === 'fire') {
+                const density = 2;
+                const rawPoints = generateRoundedRectPoints(density);
+
+                rawPoints.forEach((pt, index) => {
+                    borderPoints.push({
+                        x: pt.x,
+                        y: pt.y,
+                        dist: index,
+                        baseAlpha: 1
+                    });
+                });
+                return;
+            }
+
+            // 像素模式
+            if (type === 'pixel') {
+                const density = 12;
+                const rawPoints = generateRoundedRectPoints(density);
+
+                rawPoints.forEach(pt => {
+                    borderPoints.push({
+                        x: pt.x,
+                        y: pt.y,
+                        baseAlpha: Math.random() * 0.5 + 0.5,
+                        flickerSpeed: Math.random() * 0.1 + 0.05,
+                        phase: Math.random() * Math.PI * 2
+                    });
+                });
+            }
+        }
+
+        // --- 渲染帧 ---
+        function drawFrame(progress, timestamp) {
+            ctx.clearRect(0, 0, width, height);
+
+            ctx.setLineDash([]);
+            ctx.lineDashOffset = 0;
+            ctx.shadowBlur = 0;
+            ctx.lineWidth = 1;
+            ctx.lineCap = 'butt';
+
+            const gradient = ctx.createLinearGradient(0, 0, width, height);
+            gradient.addColorStop(0, state.colors[0]);
+            gradient.addColorStop(1, state.colors[1]);
+
+            let lifeAlpha = 0;
+            if (progress < 0.2) lifeAlpha = progress / 0.2;
+            else if (progress > 0.8) lifeAlpha = (1 - progress) / 0.2;
+            else lifeAlpha = 1;
+
+            lifeAlpha *= state.opacity;
+            ctx.globalAlpha = lifeAlpha;
+            ctx.globalCompositeOperation = 'source-over';
+
+            // --- 粒子 ---
+            if (state.currentType === 'particle') {
+                ctx.fillStyle = gradient;
+                borderPoints.forEach(p => {
+                    const time = timestamp * 0.003;
+                    const flicker = (Math.sin(time * p.flickerSpeed * 20 + p.phase) + 1) / 2;
+
+                    ctx.globalAlpha = lifeAlpha * flicker * p.baseAlpha;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+
+            // --- 流光 ---
+            else if (state.currentType === 'fire') {
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.fillStyle = gradient;
+
+                const time = timestamp * 0.005;
+
+                borderPoints.forEach(p => {
+                    let wave = Math.sin(p.dist * 0.04 - time * 20);
+
+                    wave = (wave + 1) / 2;
+                    wave = Math.pow(wave, 3);
+
+                    if (wave < 0.1) return;
+
+                    ctx.globalAlpha = lifeAlpha * wave;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+
+            // --- 像素 ---
+            else if (state.currentType === 'pixel') {
+                ctx.fillStyle = gradient;
+                borderPoints.forEach(p => {
+                    const time = timestamp * 0.005;
+                    const flicker = (Math.sin(time * p.flickerSpeed * 50 + p.phase) + 1) / 2 * 0.8 + 0.2;
+                    ctx.globalAlpha = lifeAlpha * flicker * p.baseAlpha;
+                    const size = 6;
+                    ctx.fillRect(Math.floor(p.x / size) * size, Math.floor(p.y / size) * size, size - 1, size - 1);
+                });
+            }
+
+            // --- 游龙 (2周整 + Progress驱动) ---
+            else if (state.currentType === 'snake') {
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.strokeStyle = gradient;
+                ctx.lineWidth = 6;
+                ctx.lineCap = 'round';
+
+                const perimeter = getAccuratePerimeter();
+                const snakeLength = perimeter * 0.3; // 龙长 30% 周长
+
+                // 整整2周
+                const offset = -1 * perimeter * 2.0 * progress;
+
+                ctx.setLineDash([snakeLength, perimeter]);
+                ctx.lineDashOffset = offset;
+
+                const path = getBorderPath();
+                ctx.shadowColor = state.colors[0];
+                ctx.shadowBlur = 15;
+                ctx.stroke(path);
+
+                ctx.lineWidth = 3;
+                ctx.shadowBlur = 0;
+                ctx.stroke(path);
+            }
+
+            // --- 闪电 ---
+            else if (state.currentType === 'lightning') {
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.lineWidth = 2;
+                ctx.shadowBlur = 15;
+                ctx.strokeStyle = '#ffffff';
+                ctx.shadowColor = state.colors[0];
+
+                const drawLightningLine = (x1, y1, x2, y2, displacement) => {
+                    const dx = x2 - x1;
+                    const dy = y2 - y1;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    const steps = Math.floor(dist / 10);
+
+                    ctx.beginPath();
+                    ctx.moveTo(x1, y1);
+
+                    for (let i = 1; i < steps; i++) {
+                        const t = i / steps;
+                        let cx = x1 + dx * t;
+                        let cy = y1 + dy * t;
+                        const jitter = (Math.random() - 0.5) * displacement;
+                        ctx.lineTo(cx + jitter, cy + jitter);
+                    }
+                    ctx.lineTo(x2, y2);
+                    ctx.stroke();
+                };
+
+                const pad = 2;
+                const displace = 10;
+
+                if (Math.random() > 0.5) drawLightningLine(pad, pad, width - pad, pad, displace); // Top
+                if (Math.random() > 0.5) drawLightningLine(width - pad, pad, width - pad, height - pad, displace); // Right
+                if (Math.random() > 0.5) drawLightningLine(width - pad, height - pad, pad, height - pad, displace); // Bottom
+                if (Math.random() > 0.5) drawLightningLine(pad, height - pad, pad, pad, displace); // Left
+            }
+
+            ctx.globalAlpha = 1.0;
+            ctx.shadowBlur = 0;
+        }
+
+        function animate(timestamp) {
+            if (!state.isAnimating) return;
+            if (!state.startTime) state.startTime = timestamp;
+            const elapsed = timestamp - state.startTime;
+            const progress = elapsed / state.duration;
+
+            if (progress >= 1) {
+                state.isAnimating = false;
+                state.startTime = 0;
+                ctx.clearRect(0, 0, width, height);
+                return;
+            }
+            drawFrame(progress, timestamp);
+            requestAnimationFrame(animate);
+        }
+
+        function triggerEffect() {
+            state.startTime = 0;
+            initBorderPoints(state.currentType);
+            if (!state.isAnimating) {
+                state.isAnimating = true;
+                requestAnimationFrame(animate);
+            }
+        }
+
+        function setEffectType(type) {
+            state.currentType = type;
+            document.querySelectorAll('.effect-selector-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`btn-${type}`).classList.add('active');
+            triggerEffect();
+        }
+
+        function setPreset(name) {
+            state.colors = presets[name];
+            document.querySelectorAll('.preset-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`preset-${name}`).classList.add('active');
+            triggerEffect();
+        }
+
+        document.getElementById('config-opacity').addEventListener('input', (e) => {
+            state.opacity = parseFloat(e.target.value);
+            document.getElementById('val-opacity').innerText = Math.round(state.opacity * 100) + '%';
+        });
+
+        document.getElementById('config-duration').addEventListener('input', (e) => {
+            state.duration = parseFloat(e.target.value) * 1000;
+            document.getElementById('val-duration').innerText = e.target.value + 's';
+        });
+
+        // 初始化
+        document.getElementById('btn-particle').classList.add('active');
+        triggerEffect();
+
+    </script>
+</body>
+
+</html>
